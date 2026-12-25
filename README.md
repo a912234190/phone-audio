@@ -46,9 +46,10 @@ python3 gui.py               # 源码直接运行
 
 # 打包成单文件（aarch64 / x86_64 各按本机架构）
 # 排除无关的测试/打包工具链模块，否则 PyInstaller 会多塞进约 1.9MB 无用依赖
+# 注意：urllib 是运行必需，不要排除
 EXCLUDES="pkg_resources setuptools pip wheel packaging distutils cffi pycparser ply \
   pdb bdb pydoc rlcompleter readline tty termios multiprocessing concurrent \
-  webbrowser uuid json xml xmlrpc urllib ftplib netrc getpass cgi cmd code codeop \
+  webbrowser uuid json xml xmlrpc ftplib netrc getpass cgi cmd code codeop \
   plistlib dataclasses site sitecustomize sysconfig inspect ast dis opcode platform"
 ARGS=""
 for m in $EXCLUDES; do ARGS="$ARGS --exclude-module=$m"; done
