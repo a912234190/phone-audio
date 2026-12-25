@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.spec
+build/
+dist/
+手机出声
+手机出声.bak*
+*.bak*

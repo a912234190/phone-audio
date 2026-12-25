@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f13">
+<title>手机出声</title>
+<style>
+  /* 与桌面端共用同一套色板和字重，改颜色时两边一起改：
+     BG #0d0f13  PANEL #15181e  BORDER #252a34  FG #e6e8ec
+     MUTED #99a1ad  DIM #6f7784  ACCENT #1d9e75  ACCENT_D #178a66
+     GOOD #5dcaa5  WARN #ef9f27  BAD #f09595 */
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  /* min-height 而不是 height：内容比屏幕高时页面能滚，不会被 flex 居中把顶部裁掉 */
+  html{height:100%}
+  body{min-height:100%;margin:0;background:#0d0f13;color:#e6e8ec;
+       font-family:"Noto Sans CJK SC","Source Han Sans SC",system-ui,-apple-system,"PingFang SC",sans-serif;
+       display:flex;flex-direction:column;justify-content:center;
+       padding:22px 20px;line-height:1.6}
+  .wrap{max-width:440px;margin:0 auto;width:100%}
+
+  /* 顶部：和桌面窗口标题栏同一个图标 */
+  .brand{display:flex;align-items:center;gap:13px;margin:0 0 20px}
+  .brand img{width:40px;height:40px;display:block;border-radius:11px}
+  .brand h1{font-size:19px;margin:0 0 2px;font-weight:600;letter-spacing:-.2px}
+  .brand p{margin:0;color:#99a1ad;font-size:13px}
+
+  /* 触摸目标下限 44~48px（iOS HIG / Material 都是这个数），主按钮给到 65px */
+  button{width:100%;border:0;border-radius:12px;padding:18px;font-size:18px;
+         font-weight:600;color:#fff;background:#1d9e75;font-family:inherit;
+         transition:transform .08s,background .15s}
+  button:active{transform:scale(.985);background:#178a66}
+  button:disabled{opacity:.6}
+
+  /* 「黑屏」是次要动作，放在状态行右侧，不额外占一整行 —— 否则启动后多出
+     53px 高度，小屏手机上提示文字就被挤到屏幕外面去了。
+     但也不能太小：手指点得到才算按钮，所以给到 44px 高、带图标。 */
+  .statusRow{display:flex;align-items:center;justify-content:space-between;
+             gap:12px;margin:14px 0 0;min-height:44px}
+  .mini{width:auto;min-height:44px;padding:0 18px;font-size:14px;font-weight:500;
+        border:1px solid #252a34;background:#15181e;color:#99a1ad;
+        border-radius:10px;display:inline-flex;align-items:center;gap:8px;
+        transition:background .15s,color .15s,border-color .15s;flex:none}
+  .mini svg{display:block;width:14px;height:14px;flex:none}
+  .mini:active{background:#252a34;color:#e6e8ec;transform:none}
+  .mini[hidden]{display:none}
+
+  .modes{display:flex;gap:10px;margin:12px 0 0}
+  .modes button{width:auto;flex:1;border:1px solid #252a34;background:transparent;
+                color:#99a1ad;border-radius:10px;padding:13px 0;font-size:15px;
+                font-weight:500;transition:background .15s,border-color .15s,color .15s}
+  .modes button:active{transform:none;background:#15181e}
+  .modes button.on{background:#1d9e75;border-color:#1d9e75;color:#fff}
+
+  /* 状态行与桌面同构：一个圆点 + 一句话，颜色跟着状态走 */
+  .status{margin:0;font-size:13.5px;color:#99a1ad;min-height:20px;
+          flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .status::before{content:"";display:inline-block;width:7px;height:7px;
+                  border-radius:50%;margin-right:7px;vertical-align:1px;
+                  background:#6f7784;transition:background .2s}
+  .status.live::before{background:#5dcaa5}
+  .status.error::before{background:#f09595}
+  .status.warnst::before{background:#ef9f27}
+  .status.live{color:#5dcaa5}
+  .status.error{color:#f09595}
+  .status.warnst{color:#ef9f27}
+
+  .panel{background:#15181e;border:1px solid #252a34;border-radius:12px;
+         padding:14px 16px;margin:20px 0 0}
+  .row{display:flex;justify-content:space-between;font-size:13.5px;padding:6px 0;
+       border-bottom:1px solid rgba(37,42,52,.55)}
+  .row:last-child{border-bottom:0}
+  .row .k{color:#99a1ad}
+  .row .v{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+          font-size:13px;color:#e6e8ec}
+  .v.good{color:#5dcaa5}
+  .v.warn{color:#ef9f27}
+  .v.bad{color:#f09595}
+
+  .tip{color:#6f7784;font-size:12.5px;margin:16px 0 0;line-height:1.7}
+  .tip b{color:#99a1ad;font-weight:500}
+
+  /* ---- 黑屏防烧屏 ----
+     OLED 上 #000 的像素是真熄灭、不发光，所以整屏压黑等于把发光的像素降到最低；
+     仅剩的时钟用极暗灰 + 定时漂移，避免它自己在同一处留下痕迹。 */
+  .sleep{position:fixed;inset:0;background:#000;z-index:99;
+         display:flex;align-items:center;justify-content:center;
+         touch-action:none;overflow:hidden}
+  .sleep[hidden]{display:none}
+  .sleepInner{text-align:center;will-change:transform;
+              transition:transform 5s cubic-bezier(.4,0,.2,1)}
+  .clock{font-size:34px;font-weight:300;color:#2e2e2e;letter-spacing:.08em;
+         font-variant-numeric:tabular-nums}
+  .clock .sec{font-size:.55em;margin-left:.28em;color:#282828}
+  .sleepHint{margin-top:12px;font-size:12px;color:#1a1a1a;letter-spacing:.12em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <img src="data:image/png;base64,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" alt="">
+    <div>
+      <h1>手机出声</h1>
+      <p>电脑上播什么，这台手机就出什么</p>
+    </div>
+  </div>
+
+  <button id="startBtn">开始播放</button>
+
+  <div class="statusRow">
+    <p id="status" class="status">点一下上面的按钮开始</p>
+    <button id="sleepBtn" class="mini" hidden>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      黑屏
+    </button>
+  </div>
+
+  <div class="modes">
+    <button class="mode" data-mode="low">低延迟</button>
+    <button class="mode" data-mode="mid">平衡</button>
+    <button class="mode" data-mode="high">稳定</button>
+  </div>
+
+  <div class="panel">
+    <div class="row"><span class="k">缓冲</span><span class="v" id="buf">—</span></div>
+    <div class="row"><span class="k">目标缓冲</span><span class="v" id="target">—</span></div>
+    <div class="row"><span class="k">已接收</span><span class="v" id="kb">0 KB</span></div>
+    <div class="row"><span class="k">卡顿次数</span><span class="v" id="drops">0</span></div>
+    <div class="row"><span class="k">输出延迟</span><span class="v" id="out">—</span></div>
+  </div>
+
+  <p class="tip">
+    <b>音量</b>用手机侧键调，电脑上的音量条此时无效。<b>别锁屏</b>，锁屏后浏览器会被系统挂起；想省电就点「黑屏」。<br>
+    <b>总延迟</b> ≈ 缓冲 + 输出延迟 + 手机硬件（20~40ms）。「低延迟」更跟手但偶尔会断，「稳定」最不容易断但慢一点；缓冲只在「平衡」档自动调整。
+  </p>
+</div>
+
+<div id="sleep" class="sleep" hidden>
+  <div class="sleepInner" id="sleepInner">
+    <div class="clock"><span id="clock">--:--</span><span class="sec" id="sec">--</span></div>
+    <div class="sleepHint">播放中 · 轻触任意处唤醒</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
